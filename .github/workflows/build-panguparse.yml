@@ -1,0 +1,56 @@
+name: Build PanguParse
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Unzip project
+        run: |
+          rm -rf src
+          mkdir -p src
+          unzip -q -o panguparse.zip -d src
+          ls src
+          ls src/PanguParse
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate project
+        run: |
+          cd src
+          xcodegen generate
+
+      - name: Build
+        run: |
+          set -euo pipefail
+          cd src
+          xcodebuild -project PanguParse.xcodeproj -scheme PanguParse \
+            -configuration Release -sdk iphoneos \
+            -derivedDataPath build/dd \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" build
+
+      - name: Package IPA
+        run: |
+          set -euo pipefail
+          APP="src/build/dd/Build/Products/Release-iphoneos/PanguParse.app"
+          test -d "$APP"
+          rm -rf Payload
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          rm -rf Payload/PanguParse.app/_CodeSignature
+          zip -qry PanguParse-unsigned.ipa Payload
+          ls -lh PanguParse-unsigned.ipa
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: PanguParse-ipa
+          path: PanguParse-unsigned.ipa
