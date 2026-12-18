@@ -1,0 +1,86 @@
+name: Build Nyxian ZH
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - name: Clone Nyxian source
+        run: |
+          git clone --depth 1 --recursive --shallow-submodules https://github.com/emexlab/Nyxian.git nyxian
+      - name: Apply Chinese localization
+        run: |
+          python3 nyxian_zh.py nyxian
+          python3 nyxian_zh_twrp.py nyxian
+      - name: Patch build for Intel host
+        run: |
+          python3 - <<'PY'
+          p = "nyxian/LLVM-On-iOS/Scripts/swift-ios-toolchain-presets.ini"
+          s = open(p).read()
+          s = s.replace("host-target=macosx-arm64", "host-target=macosx-x86_64")
+          s = s.replace("arm64-apple-darwin", "x86_64-apple-darwin")
+          open(p, "w").write(s)
+          p = "nyxian/LLVM-On-iOS/Scripts/build-swift-toolchain.sh"
+          s = open(p).read()
+          s = s.replace("toolchain-macosx-arm64", "toolchain-macosx-x86_64")
+          open(p, "w").write(s)
+          p = "nyxian/LLVM-On-iOS/Makefile"
+          s = open(p).read()
+          s = s.replace("ln -sfn llvm-macosx-arm64 llvm-macosx-x86_64", "mkdir -p llvm-macosx-x86_64")
+          open(p, "w").write(s)
+          print("patched for x86_64 host")
+          PY
+      - name: Build Nyxian
+        timeout-minutes: 355
+        run: |
+          set -e
+          cd nyxian
+          CHECK_DEPS=0 make all
+      - name: Upload Nyxian
+        uses: actions/upload-artifact@v4
+        with:
+          name: Nyxian-ipa
+          path: nyxian/Nyxian.ipa
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
