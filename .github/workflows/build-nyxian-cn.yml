@@ -1,0 +1,64 @@
+name: Build Nyxian ZH
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - name: Clone Nyxian source
+        run: |
+          git clone --depth 1 --recursive --shallow-submodules https://github.com/emexlab/Nyxian.git nyxian
+      - name: Apply Chinese localization
+        run: |
+          python3 nyxian_zh.py nyxian
+          python3 nyxian_zh_twrp.py nyxian
+      - name: Check tools
+        run: |
+          uname -m
+          xcodebuild -version
+          which cmake ninja
+          cmake --version | head -1
+          ninja --version
+      - name: Build Nyxian
+        timeout-minutes: 355
+        run: |
+          set -e
+          cd nyxian
+          CHECK_DEPS=0 make all
+      - name: Upload Nyxian
+        uses: actions/upload-artifact@v4
+        with:
+          name: Nyxian-ipa
+          path: nyxian/Nyxian.ipa
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
