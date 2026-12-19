@@ -1,0 +1,138 @@
+name: Build Nyxian ZH
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download previous progress
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: nyxian-state
+          path: state
+      - name: Prepare source
+        run: |
+          set -e
+          if [ -f state/nyxian.tar ]; then
+            tar xf state/nyxian.tar
+            echo "resumed from previous state"
+          else
+            git clone --depth 1 --recursive --shallow-submodules https://github.com/emexlab/Nyxian.git nyxian
+            python3 nyxian_zh.py nyxian
+            python3 nyxian_zh_twrp.py nyxian
+            python3 - <<'PY'
+          p = "nyxian/LLVM-On-iOS/Scripts/swift-ios-toolchain-presets.ini"
+          s = open(p).read()
+          s = s.replace("host-target=macosx-arm64", "host-target=macosx-x86_64")
+          s = s.replace("arm64-apple-darwin", "x86_64-apple-darwin")
+          open(p, "w").write(s)
+          p = "nyxian/LLVM-On-iOS/Scripts/build-swift-toolchain.sh"
+          s = open(p).read()
+          s = s.replace("toolchain-macosx-arm64", "toolchain-macosx-x86_64")
+          open(p, "w").write(s)
+          p = "nyxian/LLVM-On-iOS/Makefile"
+          s = open(p).read()
+          s = s.replace("ln -sfn llvm-macosx-arm64 llvm-macosx-x86_64", "mkdir -p llvm-macosx-x86_64")
+          open(p, "w").write(s)
+          print("fresh clone + patches applied")
+          PY
+          fi
+      - name: Build
+        id: build
+        timeout-minutes: 290
+        continue-on-error: true
+        run: |
+          cd nyxian
+          make compile
+      - name: Package IPA
+        if: steps.build.outcome == 'success'
+        run: |
+          cd nyxian
+          make package-app
+      - name: Save state
+        if: steps.build.outcome != 'success'
+        run: |
+          tar cf nyxian-state.tar nyxian
+          ls -lh nyxian-state.tar
+      - name: Upload state
+        if: steps.build.outcome != 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: nyxian-state
+          path: nyxian-state.tar
+          compression-level: 0
+      - name: Upload IPA
+        if: steps.build.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Nyxian-ipa
+          path: nyxian/Nyxian.ipa
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
