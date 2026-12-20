@@ -1,0 +1,120 @@
+name: Build LiveContainer UI
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - name: Clone LiveContainer
+        run: git clone --depth 1 --branch 3.8.0 --recursive --shallow-submodules https://github.com/LiveContainer/LiveContainer.git lc
+      - name: Apply UI overlay
+        run: unzip -q -o lcui.zip -d lc
+      - name: Prepare TrollStore icon
+        run: |
+          D=lc/Resources/Assets.xcassets/TrollStoreIcon.appiconset
+          mkdir -p "$D"
+          curl -sL -o /tmp/troll180.png "https://raw.githubusercontent.com/opa334/TrollStore/main/TrollStore/Resources/AppIcon60x60%403x.png"
+          sips -z 1024 1024 /tmp/troll180.png --out "$D/Icon-1024.png" >/dev/null
+          gen() { sips -z "$2" "$2" "$D/Icon-1024.png" --out "$D/$1" >/dev/null; }
+          gen Icon-20@2x.png 40
+          gen Icon-20@3x.png 60
+          gen Icon-29@2x.png 58
+          gen Icon-29@3x.png 87
+          gen Icon-40@2x.png 80
+          gen Icon-40@3x.png 120
+          gen Icon-60@2x.png 120
+          gen Icon-60@3x.png 180
+          gen Icon-76.png 76
+          gen Icon-76@2x.png 152
+          gen "Icon-83.5@2x.png" 167
+          ls -la "$D" | head -20
+      - name: Build
+        run: |
+          cd lc
+          set +e
+          xcodebuild -project LiveContainer.xcodeproj -scheme LiveContainer -configuration Release -sdk iphoneos -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > build.log 2>&1
+          rc=$?
+          echo "XCODEBUILD_RC=$rc"
+          grep -n "error:" build.log | head -40
+          tail -4 build.log
+          if [ $rc -ne 0 ]; then exit $rc; fi
+          ls build/dd/Build/Products/Release-iphoneos/
+      - name: Package IPA
+        run: |
+          cd lc
+          mkdir -p Payload
+          cp -R build/dd/Build/Products/Release-iphoneos/LiveContainer.app Payload/
+          zip -qry LiveContainer.ipa Payload
+          ls -lh LiveContainer.ipa
+      - name: Build Tweak Dylib
+        run: |
+          cd lc
+          xcrun --sdk iphoneos clang -arch arm64 -dynamiclib -miphoneos-version-min=15.0 -fobjc-arc -framework Foundation -framework UIKit -undefined dynamic_lookup tweak/PanguMultitask.m -o PanguMultitask.dylib
+          ls -lh PanguMultitask.dylib
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ipa
+          path: lc/LiveContainer.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dylib
+          path: lc/PanguMultitask.dylib
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
