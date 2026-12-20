@@ -1,0 +1,62 @@
+name: Build LiveContainer UI
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - name: Clone LiveContainer
+        run: git clone --depth 1 --branch 3.8.0 --recursive --shallow-submodules https://github.com/LiveContainer/LiveContainer.git lc
+      - name: Apply UI overlay
+        run: unzip -q -o lcui.zip -d lc
+      - name: Show Xcode
+        run: |
+          ls /Applications | grep -i xcode || true
+          xcodebuild -version
+      - name: Build
+        run: |
+          set -o pipefail
+          cd lc
+          xcodebuild -project LiveContainer.xcodeproj -scheme LiveContainer -configuration Release -sdk iphoneos -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build 2>&1 | tail -120
+          ls build/dd/Build/Products/Release-iphoneos/
+      - name: Package IPA
+        run: |
+          cd lc
+          mkdir -p Payload
+          cp -R build/dd/Build/Products/Release-iphoneos/LiveContainer.app Payload/
+          zip -qry LiveContainer.ipa Payload
+          ls -lh LiveContainer.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ipa
+          path: lc/LiveContainer.ipa
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
