@@ -1,0 +1,58 @@
+name: Build Nyxian ZH
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    steps:
+      - name: Checkout scripts
+        uses: actions/checkout@v4
+
+      - name: Fetch Nyxian 0.11.4 source
+        run: |
+          curl -sL -o nyxian-0.11.4.tar.gz https://codeload.github.com/emexlab/Nyxian/tar.gz/refs/tags/0.11.4
+          tar xzf nyxian-0.11.4.tar.gz
+          mv Nyxian-0.11.4 nyxian
+          ls -la nyxian | head
+
+      - name: Fetch official 0.11.4 IPA (prebuilt CoreCompiler)
+        run: |
+          curl -sL -o official.ipa https://github.com/emexlab/Nyxian/releases/download/0.11.4/Nyxian.ipa
+          ls -lh official.ipa
+
+      - name: Apply Chinese localization and project patch
+        run: |
+          python3 nyxian_zh.py nyxian
+          python3 nyxian_zh_0114_extra.py nyxian
+          python3 prepare_nyxian_0114.py nyxian official.ipa
+          grep -R "import CoreCompiler" -n nyxian/Nyxian/UI || true
+          grep -n "FRAMEWORK_SEARCH_PATHS" nyxian/Config.xcconfig || true
+
+      - name: Build Nyxian
+        timeout-minutes: 30
+        run: |
+          set -e
+          cd nyxian
+          chmod +x version.sh
+          xcodebuild \
+            -project Nyxian.xcodeproj \
+            -scheme Nyxian \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/Nyxian.xcarchive \
+            archive \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            DEVELOPMENT_TEAM=""
+          mkdir -p Payload
+          cp -R build/Nyxian.xcarchive/Products/Applications/Nyxian.app Payload/
+          zip -qry Nyxian-zh.ipa Payload
+          ls -lh Nyxian-zh.ipa
+          ls -la Payload/Nyxian.app | head -30
+
+      - name: Upload Nyxian ZH IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: ipa
+          path: nyxian/Nyxian-zh.ipa
