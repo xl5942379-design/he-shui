@@ -167,6 +167,8 @@ App 现在处于无扩展模式，问题解决前无法在 Nyxian 中运行应�
                 t = t.replace('let optimCpuCount: Int = (Int)(CCGetMaximumPerformanceCores())', 'let optimCpuCount: Int = max(2, ProcessInfo.processInfo.activeProcessorCount)')
             if f == 'FileInfoViewController.swift':
                 t = t.replace('"\\(ext.uppercased()) File"', '"\\(ext.uppercased()) 文件"')
+            if f == 'ApplicationManagement.swift':
+                t = t.replace('notification: "\\"\\(application.localizedName ?? "未知")\\" Is No Longer Available"', 'notification: "「\\(application.localizedName ?? "未知")」已不可用"')
             if t != o:
                 open(p, 'w', encoding='utf-8').write(t)
                 changed += 1

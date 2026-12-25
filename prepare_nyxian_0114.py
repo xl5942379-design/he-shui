@@ -95,6 +95,14 @@ extension CCDiagnosticType: Codable {}
     if 'isa = PBXNativeTarget' not in s:
         raise SystemExit('pbxproj 修改异常')
     open(pbx_path, 'w', encoding='utf-8').write(s)
+
+    # 让所有 target 都能找到 Prebuilt/CoreCompiler.framework 及其 modulemap
+    xcconfig_path = os.path.join(root, 'Config.xcconfig')
+    xc = open(xcconfig_path, encoding='utf-8').read()
+    line = 'FRAMEWORK_SEARCH_PATHS = $(inherited) $(SRCROOT)/Prebuilt\n'
+    if '$(SRCROOT)/Prebuilt' not in xc:
+        xc = xc.rstrip() + '\n' + line
+        open(xcconfig_path, 'w', encoding='utf-8').write(xc)
     print('prepared CoreCompiler.framework ->', fw)
     print('removed deps:', dep_ids)
 
