@@ -1,0 +1,29 @@
+name: Build PubgLight
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack project
+        run: unzip -q -o pubglight.zip
+      - name: Install XcodeGen
+        run: |
+          curl -sL -o xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          unzip -q xcodegen.zip
+          chmod +x xcodegen/bin/xcodegen
+          ./xcodegen/bin/xcodegen --version
+      - name: Build
+        run: |
+          set -e
+          ./xcodegen/bin/xcodegen generate
+          xcodebuild -project PubgLight.xcodeproj -scheme PubgLight -configuration Release -sdk iphoneos -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+          mkdir -p Payload
+          cp -R build/dd/Build/Products/Release-iphoneos/PubgLight.app Payload/
+          zip -qry PubgLight.ipa Payload
+          ls -lh PubgLight.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ipa
+          path: PubgLight.ipa
