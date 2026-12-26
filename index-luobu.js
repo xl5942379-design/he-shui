@@ -3226,7 +3226,7 @@ function luobuSendMail(to, code) {
     const body = '你的罗布乐思注册验证码是：\r\n\r\n    ' + code + '\r\n\r\n验证码 10 分钟内有效，请尽快在 App 内输入。\r\n如果这不是你本人的操作，请忽略这封邮件。\r\n';
     const bodyEnc = Buffer.from(body, 'utf8').toString('base64').replace(/(.{76})/g, '$1\r\n');
     const msg = [
-      'From: "罗布乐思" <' + LUOBU_FROM + '>',
+      'From: =?UTF-8?B?' + Buffer.from('罗布乐思', 'utf8').toString('base64') + '?= <' + LUOBU_FROM + '>',
       'Reply-To: ' + LUOBU_FROM,
       'To: <' + to + '>',
       'Subject: ' + subj,
