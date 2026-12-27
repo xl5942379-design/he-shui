@@ -1,0 +1,70 @@
+name: Build lara v1.0.21 CN
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'lara21-cn.zip'
+      - '.github/workflows/build-lara21-cn.yml'
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-26-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - name: Unpack project
+        run: unzip -q -o lara21-cn.zip
+      - name: Install ldid
+        run: |
+          curl -fsSL -o /tmp/ldid https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus7/ldid_macosx_x86_64
+          chmod +x /tmp/ldid
+          sudo mv /tmp/ldid /usr/local/bin/ldid
+          ldid 2>&1 | head -2 || true
+      - name: Build
+        run: |
+          set -uo pipefail
+          cd lara-v21
+          mkdir -p build
+          set +e
+          xcodebuild \
+            -project lara.xcodeproj \
+            -scheme lara \
+            -configuration Release \
+            -sdk iphoneos \
+            -arch arm64e \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS="Config/lara.entitlements" \
+            archive \
+            -archivePath "$PWD/build/lara.xcarchive" > build/xcodebuild.log 2>&1
+          RC=$?
+          set -e
+          if [ $RC -ne 0 ]; then
+            echo "===== COMPILE ERRORS ====="
+            grep -nE "error:|fatal error:" build/xcodebuild.log | head -30 || true
+            echo "===== LAST 30 LINES ====="
+            tail -n 30 build/xcodebuild.log
+            exit $RC
+          fi
+          tail -n 20 build/xcodebuild.log
+          APP_PATH="$PWD/build/lara.xcarchive/Products/Applications/lara.app"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "Missing app at $APP_PATH"
+            exit 1
+          fi
+          rm -rf build/Payload
+          mkdir -p build/Payload
+          cp -R "$APP_PATH" build/Payload/
+          plutil -replace UIFileSharingEnabled -bool YES build/Payload/lara.app/Info.plist
+          ldid -SConfig/lara.entitlements build/Payload/lara.app/lara
+          (cd build && /usr/bin/zip -qry lara-f2-cn-v1.0.21.ipa Payload)
+          ls -lh build/lara-f2-cn-v1.0.21.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ipa
+          path: lara-v21/build/lara-f2-cn-v1.0.21.ipa
