@@ -1,0 +1,50 @@
+name: Build Cyanide iPhone18,3 24B156
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'cyanide183.zip'
+      - '.github/workflows/build-cyanide183.yml'
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - name: Show Xcode version
+        run: xcodebuild -version
+      - name: Unpack Cyanide source
+        run: unzip -q -o cyanide183.zip
+      - name: Verify iPhone18,3 patches
+        run: |
+          grep -n 'iphone18,3-24b156' cyanide/Cyanide/terminus/sources/krw/target_profile.m | head -2
+          grep -n 'iPhone18,3' cyanide/Cyanide/kexploit/terminus_backend.m cyanide/Cyanide/kexploit/offsets.m | head -5
+          ls -l cyanide/Cyanide/terminus/resources/read_s10_template.hwx cyanide/Cyanide/terminus/resources/zero_s10_template.hwx
+          shasum -a 256 cyanide/Cyanide/terminus/resources/read_s10_template.hwx cyanide/Cyanide/terminus/resources/zero_s10_template.hwx
+      - name: Build Cyanide IPA
+        run: |
+          set -uo pipefail
+          cd cyanide
+          mkdir -p build
+          set +e
+          SCHEME=Cyanide CONFIG=Release ./build.sh > build/build.log 2>&1
+          RC=$?
+          set -e
+          if [ $RC -ne 0 ]; then
+            echo "===== BUILD ERRORS ====="
+            grep -nE "error:|fatal error:|BUILD FAILED|The following build commands failed" build/build.log | head -40 || true
+            echo "===== LAST 60 LINES ====="
+            tail -n 60 build/build.log || true
+            exit $RC
+          fi
+          tail -n 20 build/build.log
+          ls -lh build/*.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ipa
+          path: cyanide/build/Cyanide-2.0.0.ipa
