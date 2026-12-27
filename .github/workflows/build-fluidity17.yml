@@ -1,0 +1,79 @@
+name: Build Fluidity CN iPhone17
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'fluidity-cn17.zip'
+      - '.github/workflows/build-fluidity17.yml'
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-26-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - name: Show Xcode version
+        run: xcodebuild -version
+      - name: Unpack Fluidity source
+        run: unzip -q -o fluidity-cn17.zip
+      - name: Verify patches
+        run: |
+          grep -n 'iphone18,3-24B156' fluidity/sources/krw/target_profile.m | head -2
+          grep -n 'iPhone18,3' fluidity/Fluidity/remotecall/offsets_24a94425.h | head -4
+          grep -n '获取内核' fluidity/Fluidity/ContentView.swift | head -3
+          grep -n 'FluidityAcquireKernel' fluidity/Fluidity/FluidityRun.m fluidity/Fluidity/bridging_header.h | head -5
+      - name: Build Fluidity IPA
+        run: |
+          set -uo pipefail
+          cd fluidity
+          mkdir -p build out
+          set +e
+          xcodebuild \
+            -project Fluidity.xcodeproj \
+            -target Fluidity \
+            -configuration Release \
+            -sdk iphoneos \
+            ARCHS=arm64e \
+            IPHONEOS_DEPLOYMENT_TARGET=17.0 \
+            CONFIGURATION_BUILD_DIR="$PWD/out" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build > build/build.log 2>&1
+          RC=$?
+          set -e
+          if [ $RC -ne 0 ]; then
+            echo "===== BUILD ERRORS ====="
+            grep -nE "error:|fatal error:|BUILD FAILED|The following build commands failed" build/build.log | head -40 || true
+            echo "===== LAST 60 LINES ====="
+            tail -n 60 build/build.log || true
+            exit $RC
+          fi
+          tail -n 15 build/build.log
+          APP="out/Fluidity.app"
+          if [ ! -d "$APP" ]; then
+            echo "missing app at $APP"
+            find . -maxdepth 4 -name "*.app" -print
+            exit 1
+          fi
+          rm -rf build/Payload
+          mkdir -p build/Payload
+          cp -R "$APP" build/Payload/
+          plutil -replace UIFileSharingEnabled -bool YES build/Payload/Fluidity.app/Info.plist
+          (cd build && /usr/bin/zip -qry Fluidity-1.0-cn-iphone17.ipa Payload)
+          ls -lh build/Fluidity-1.0-cn-iphone17.ipa
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: buildlog
+          path: fluidity/build/build.log
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: ipa
+          path: fluidity/build/Fluidity-1.0-cn-iphone17.ipa
