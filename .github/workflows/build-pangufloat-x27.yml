@@ -1,0 +1,53 @@
+name: Build PanguFloat X27
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'pangufloat.zip'
+      - '.github/workflows/build-pangufloat-x27.yml'
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show Xcode
+        run: xcodebuild -version
+      - name: Unpack project
+        run: unzip -q -o pangufloat.zip
+      - name: Install ldid
+        run: command -v ldid >/dev/null 2>&1 || brew install ldid
+      - name: Build
+        run: |
+          set -euo pipefail
+          cd pangufloat-src
+          mkdir -p build
+          xcodebuild \
+            -project lara.xcodeproj \
+            -scheme lara \
+            -configuration Release \
+            -sdk iphoneos \
+            -arch arm64e \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS="Config/lara.entitlements" \
+            archive \
+            -archivePath "$PWD/build/lara.xcarchive" 2>&1 | tee build/xcodebuild.log | tail -n 100
+          APP_PATH="$PWD/build/lara.xcarchive/Products/Applications/lara.app"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "Missing app at $APP_PATH"
+            exit 1
+          fi
+          rm -rf build/Payload
+          mkdir -p build/Payload
+          cp -R "$APP_PATH" build/Payload/
+          plutil -replace UIFileSharingEnabled -bool YES build/Payload/lara.app/Info.plist
+          ldid -SConfig/lara.entitlements build/Payload/lara.app/lara
+          (cd build && /usr/bin/zip -qry PanguFloat-v1.0.ipa Payload)
+          ls -lh build/PanguFloat-v1.0.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ipa
+          path: pangufloat-src/build/PanguFloat-v1.0.ipa
