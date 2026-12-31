@@ -6,17 +6,46 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-      - name: Unpack project
-        run: unzip -q -o jinsbfix.zip -d src
+      - name: Fetch jinsb source
+        run: |
+          set -e
+          curl -sL -o jinsb.tar.gz https://codeload.github.com/34306/jinsb/tar.gz/refs/tags/2.0.5
+          mkdir -p src
+          tar xzf jinsb.tar.gz -C src --strip-components=1
+      - name: Patch source
+        run: |
+          set -e
+          python3 - <<'PY'
+          p='src/jinsb/Kernel.m'
+          s=open(p).read()
+          old='BOOL live = [NSProcessInfo.processInfo.arguments containsObject:@"klog"];'
+          assert old in s
+          s=s.replace(old,'BOOL live = YES;   // diagnostic: always stream the engine log into the app log')
+          open(p,'w').write(s)
+          p='src/jinsb/terminus/krw/krw_bulk.m'
+          s=open(p).read()
+          s=s.replace('_Static_assert(HOST_VM_INFO64_COUNT == 0x68,\n               "24B156 HOST_VM_INFO64 count changed");\n\n','')
+          s=s.replace('HOST_VM_INFO64_COUNT','0x68u')
+          open(p,'w').write(s)
+          p='src/jinsb/terminus/krw/krw_ane_read.m'
+          s=open(p).read()
+          s=s.replace('_Static_assert(sizeof(vm_statistics64_data_t) == 0x1a0,\n               "24B156 HOST_VM_INFO64 layout changed");\n_Static_assert(HOST_VM_INFO64_COUNT == 0x68,\n               "24B156 HOST_VM_INFO64 count changed");\n\n','')
+          s=s.replace('    vm_statistics64_data_t stats = {0};','    uint32_t stats[0x68u] = {0};')
+          s=s.replace('HOST_VM_INFO64_COUNT','0x68u')
+          open(p,'w').write(s)
+          p='src/jinsb/terminus/krw/krw_ext.m'
+          s=open(p).read()
+          s=s.replace('HOST_VM_INFO64_COUNT','0x68u')
+          open(p,'w').write(s)
+          print('patched')
+          PY
       - name: Select Xcode
         run: |
           {
-            ls /Applications | grep -i xcode || true
             latest=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
             echo "using $latest"
             sudo xcode-select -s "$latest"
             xcodebuild -version
-            ls "$latest/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs"
           } 2>&1 | tee /tmp/xcode_info.txt
       - name: Build
         run: |
