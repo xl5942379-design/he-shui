@@ -40,7 +40,7 @@ jobs:
           xcodebuild -project jinsb.xcodeproj -target jinsb -configuration Debug -sdk iphoneos ARCHS=arm64e ONLY_ACTIVE_ARCH=NO CONFIGURATION_BUILD_DIR="$PWD/out" PRODUCT_BUNDLE_IDENTIFIER=com.example.pangusnow CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > /tmp/build.log 2>&1
           RC=$?
           set -e
-          if [ \$RC -ne 0 ]; then
+          if [ $RC -ne 0 ]; then
             grep -nE "error:|fatal error:|BUILD FAILED" /tmp/build.log | head -30 || true
             tail -30 /tmp/build.log
             exit $RC
@@ -51,7 +51,7 @@ jobs:
           import plistlib
           p='Payload/jinsb.app/Info.plist'
           d=plistlib.load(open(p,'rb'))
-          d[CFBundleDisplayName]='盘古下雪'
+          d["CFBundleDisplayName"]="盘古下雪"
           plistlib.dump(d, open(p,'wb'), fmt=plistlib.FMT_BINARY)
           print('bundle', d.get('CFBundleIdentifier'), 'name', d.get('CFBundleDisplayName'))
           PY
