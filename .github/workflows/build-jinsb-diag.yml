@@ -2,12 +2,20 @@ name: Build jinsb diag
 on: workflow_dispatch
 jobs:
   build:
-    runs-on: macos-15-intel
+    runs-on: macos-26-intel
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - name: Unpack project
         run: unzip -q -o jinsbfix.zip -d src
+      - name: Select Xcode
+        run: |
+          ls /Applications | grep -i xcode || true
+          latest=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          echo "using $latest"
+          sudo xcode-select -s "$latest"
+          xcodebuild -version
+          ls "$latest/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs"
       - name: Build
         run: |
           set -e
