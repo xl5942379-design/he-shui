@@ -1,0 +1,155 @@
+name: Build PanguFloat diag2
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: macos-26-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - name: Unpack project
+        run: unzip -q -o pangufloat15.zip
+      - name: Patch diagnostics
+        run: |
+          set -e
+          python3 - <<'PY'
+          p='lara-v20/lara/kexploit/TaskRop/RemoteCall.m'
+          s=open(p).read()
+          def rep(old,new,cnt=1):
+              global s
+              assert old in s, 'ANCHOR MISSING: '+old[:60]
+              s=s.replace(old,new,cnt)
+          rep('''- (BOOL)setExceptionPortOnThread:(mach_port_t)exceptionPort forThread:(uint64_t)currThread useMigFilterBypass:(BOOL)useMigFilterBypass {
+    if (rc_is_ios16()) {''','''- (BOOL)setExceptionPortOnThread:(mach_port_t)exceptionPort forThread:(uint64_t)currThread useMigFilterBypass:(BOOL)useMigFilterBypass {
+    printf("(rc.dbg) setExcPort ENTER port=%u thread=0x%llx mig=%d\\n", (unsigned)exceptionPort, (unsigned long long)currThread, (int)useMigFilterBypass); fflush(stdout);
+    if (rc_is_ios16()) {''')
+          rep('''    if (!thread_set_exception_ports_addr || !pthread_exit_addr) {
+        return false;
+    }''','''    if (!thread_set_exception_ports_addr || !pthread_exit_addr) {
+        printf("(rc.dbg) dlsym failed\\n"); fflush(stdout);
+        return false;
+    }
+    printf("(rc.dbg) dlsym ok\\n"); fflush(stdout);''')
+          rep('''    if (pthreadErr != 0 || !pthread) {
+        return false;
+    }''','''    if (pthreadErr != 0 || !pthread) {
+        printf("(rc.dbg) pthread_create_suspended failed err=%d\\n", pthreadErr); fflush(stdout);
+        return false;
+    }
+    printf("(rc.dbg) pthread created\\n"); fflush(stdout);''')
+          rep('''    uint64_t machThreadAddr = rc_task_get_ipc_port_kobject(task_self(), machThread);
+    if (!machThreadAddr) {
+        pthread_cancel(pthread);
+        return false;
+    }''','''    uint64_t machThreadAddr = rc_task_get_ipc_port_kobject(task_self(), machThread);
+    if (!machThreadAddr) {
+        printf("(rc.dbg) machThreadAddr nil\\n"); fflush(stdout);
+        pthread_cancel(pthread);
+        return false;
+    }
+    printf("(rc.dbg) machThread=%u machThreadAddr=0x%llx\\n", (unsigned)machThread, (unsigned long long)machThreadAddr); fflush(stdout);''')
+          rep('''    kern_return_t kr = thread_get_state(machThread, ARM_THREAD_STATE64, (thread_state_t)&state, &count);
+    if (kr != KERN_SUCCESS) {
+        pthread_cancel(pthread);
+        return false;
+    }''','''    kern_return_t kr = thread_get_state(machThread, ARM_THREAD_STATE64, (thread_state_t)&state, &count);
+    if (kr != KERN_SUCCESS) {
+        printf("(rc.dbg) thread_get_state failed kr=0x%x\\n", kr); fflush(stdout);
+        pthread_cancel(pthread);
+        return false;
+    }
+    printf("(rc.dbg) thread_get_state ok\\n"); fflush(stdout);''')
+          rep('''    if (!threadsetstate(machThread, machThreadAddr,
+                                  (arm_thread_state64_internal *)&state)) {
+        pthread_cancel(pthread);
+        return false;
+    }''','''    printf("(rc.dbg) calling threadsetstate\\n"); fflush(stdout);
+    if (!threadsetstate(machThread, machThreadAddr,
+                                  (arm_thread_state64_internal *)&state)) {
+        printf("(rc.dbg) threadsetstate failed\\n"); fflush(stdout);
+        pthread_cancel(pthread);
+        return false;
+    }
+    printf("(rc.dbg) threadsetstate ok\\n"); fflush(stdout);''')
+          rep('''    uint64_t dummyMutexOrig = 0;
+    bool dummyMutexArmed = false;
+    uint64_t dummyMutexAddr = _dummyThreadAddr + off_thread_mutex_lck_mtx_data;
+    if (!ds_kread64_checked(dummyMutexAddr, &dummyMutexOrig)) {
+        printf("(rc) failed to read dummy thread mutex; aborting TRO swap\\n");
+        fflush(stdout);
+        pthread_cancel(pthread);
+        return false;
+    }''','''    uint64_t dummyMutexOrig = 0;
+    bool dummyMutexArmed = false;
+    uint64_t dummyMutexAddr = _dummyThreadAddr + off_thread_mutex_lck_mtx_data;
+    printf("(rc.dbg) reading dummy mutex addr=0x%llx\\n", (unsigned long long)dummyMutexAddr); fflush(stdout);
+    if (!ds_kread64_checked(dummyMutexAddr, &dummyMutexOrig)) {
+        printf("(rc) failed to read dummy thread mutex; aborting TRO swap\\n");
+        fflush(stdout);
+        pthread_cancel(pthread);
+        return false;
+    }''')
+          rep('''    dummyMutexArmed = true;
+    if (!threadresume(machThread)) {''','''    dummyMutexArmed = true;
+    printf("(rc.dbg) mutex armed, calling threadresume\\n"); fflush(stdout);
+    if (!threadresume(machThread)) {''')
+          rep('''    uint64_t expectedPortAddr = exceptionPort ? rc_task_get_ipc_port_object(task_self(), exceptionPort) : 0;
+    uint64_t targetTro = thread_get_t_tro(currThread);
+    uint64_t needleVal = _dummyThreadTro;
+    bool swapDone = false;''','''    printf("(rc.dbg) threadresume ok\\n"); fflush(stdout);
+    uint64_t expectedPortAddr = exceptionPort ? rc_task_get_ipc_port_object(task_self(), exceptionPort) : 0;
+    uint64_t targetTro = thread_get_t_tro(currThread);
+    uint64_t needleVal = _dummyThreadTro;
+    printf("(rc.dbg) expectedPort=0x%llx targetTro=0x%llx needle=0x%llx\\n", (unsigned long long)expectedPortAddr, (unsigned long long)targetTro, (unsigned long long)needleVal); fflush(stdout);
+    bool swapDone = false;''')
+          rep('''        uint64_t kstack = 0;
+        if (!thread_get_kstackptr_checked(machThreadAddr, &kstack) || !kstack) {
+            printf("(rc) [iter %d] Failed to get kstack. Retry...\\n", i);''','''        uint64_t kstack = 0;
+        printf("(rc.dbg) iter %d reading kstack\\n", i); fflush(stdout);
+        if (!thread_get_kstackptr_checked(machThreadAddr, &kstack) || !kstack) {
+            printf("(rc) [iter %d] Failed to get kstack. Retry...\\n", i);''')
+          open(p,'w').write(s)
+          # bump version strings just in case
+          import re
+          pp='lara-v20/lara.xcodeproj/project.pbxproj'
+          t=open(pp).read()
+          t=t.replace('MARKETING_VERSION = 1.0.5;','MARKETING_VERSION = 1.0.6;')
+          open(pp,'w').write(t)
+          print('patched')
+          PY
+      - name: Install ldid
+        run: |
+          curl -fsSL -o /tmp/ldid https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus7/ldid_macosx_x86_64
+          chmod +x /tmp/ldid
+          sudo mv /tmp/ldid /usr/local/bin/ldid
+      - name: Build
+        run: |
+          set -uo pipefail
+          cd lara-v20
+          mkdir -p build
+          set +e
+          xcodebuild -project lara.xcodeproj -scheme lara -configuration Release -sdk iphoneos -arch arm64e CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" CODE_SIGN_ENTITLEMENTS="Config/lara.entitlements" archive -archivePath "$PWD/build/lara.xcarchive" > build/xcodebuild.log 2>&1
+          RC=$?
+          set -e
+          if [ $RC -ne 0 ]; then
+            echo "===== COMPILE ERRORS ====="
+            grep -nE "error:|fatal error:" build/xcodebuild.log | head -30 || true
+            tail -n 30 build/xcodebuild.log
+            exit $RC
+          fi
+          APP_PATH="$PWD/build/lara.xcarchive/Products/Applications/lara.app"
+          rm -rf build/Payload
+          mkdir -p build/Payload
+          cp -R "$APP_PATH" build/Payload/
+          plutil -replace UIFileSharingEnabled -bool YES build/Payload/lara.app/Info.plist
+          ldid -SConfig/lara.entitlements build/Payload/lara.app/lara
+          (cd build && /usr/bin/zip -qry PanguFloat-v1.0.6-diag.ipa Payload)
+          ls -lh build/PanguFloat-v1.0.6-diag.ipa
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: ipa
+          path: lara-v20/build/PanguFloat-v1.0.6-diag.ipa
