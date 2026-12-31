@@ -13,10 +13,10 @@ jobs:
           set -e
           cd src
           python3 tools/make_source.py source --inline jinsb/default_source.json >/dev/null
-          xcodebuild -project jinsb.xcodeproj -target jinsb -configuration Debug -sdk iphoneos -derivedDataPath build ARCHS=arm64e ONLY_ACTIVE_ARCH=NO PRODUCT_BUNDLE_IDENTIFIER=com.34306.jinsb CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
-          ls -lh build/Build/Products/Debug-iphoneos/jinsb.app/jinsb
+          xcodebuild -project jinsb.xcodeproj -target jinsb -configuration Debug -sdk iphoneos ARCHS=arm64e ONLY_ACTIVE_ARCH=NO CONFIGURATION_BUILD_DIR="$PWD/out" PRODUCT_BUNDLE_IDENTIFIER=com.34306.jinsb CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+          ls -lh out/jinsb.app/jinsb
           mkdir -p Payload
-          cp -R build/Build/Products/Debug-iphoneos/jinsb.app Payload/
+          cp -R out/jinsb.app Payload/
           zip -qry jinsb-diag.ipa Payload
           ls -lh jinsb-diag.ipa
       - uses: actions/upload-artifact@v4
