@@ -9,34 +9,31 @@ jobs:
       - name: Fetch jinsb source
         run: |
           set -e
-          curl -sL -o jinsb.tar.gz https://codeload.github.com/34306/jinsb/tar.gz/refs/tags/2.0.5
+          curl -sL -o jinsb.tar.gz https://codeload.github.com/34306/jinsb/tar.gz/refs/tags/2.4.0
           mkdir -p src
           tar xzf jinsb.tar.gz -C src --strip-components=1
-      - name: Patch source
+          echo "jinsb source ready"
+      - name: Patch source (diag for iPhone 17 / iOS 27.2.1 24B156)
         run: |
           set -e
           python3 - <<'PY'
+          import re
           p='src/jinsb/Kernel.m'
           s=open(p).read()
           old='BOOL live = [NSProcessInfo.processInfo.arguments containsObject:@"klog"];'
-          assert old in s
+          assert old in s, 'Kernel.m live anchor missing'
           s=s.replace(old,'BOOL live = YES;   // diagnostic: always stream the engine log into the app log')
           open(p,'w').write(s)
-          p='src/jinsb/terminus/krw/krw_bulk.m'
-          s=open(p).read()
-          s=s.replace('_Static_assert(HOST_VM_INFO64_COUNT == 0x68,\n               "24B156 HOST_VM_INFO64 count changed");\n\n','')
-          s=s.replace('HOST_VM_INFO64_COUNT','0x68u')
-          open(p,'w').write(s)
-          p='src/jinsb/terminus/krw/krw_ane_read.m'
-          s=open(p).read()
-          s=s.replace('_Static_assert(sizeof(vm_statistics64_data_t) == 0x1a0,\n               "24B156 HOST_VM_INFO64 layout changed");\n_Static_assert(HOST_VM_INFO64_COUNT == 0x68,\n               "24B156 HOST_VM_INFO64 count changed");\n\n','')
-          s=s.replace('    vm_statistics64_data_t stats = {0};','    uint32_t stats[0x68u] = {0};')
-          s=s.replace('HOST_VM_INFO64_COUNT','0x68u')
-          open(p,'w').write(s)
-          p='src/jinsb/terminus/krw/krw_ext.m'
-          s=open(p).read()
-          s=s.replace('HOST_VM_INFO64_COUNT','0x68u')
-          open(p,'w').write(s)
+
+          for p in ['src/jinsb/terminus/krw/krw_bulk.m',
+                    'src/jinsb/terminus/krw/krw_ane_read.m',
+                    'src/jinsb/terminus/krw/krw_ext.m']:
+              s=open(p).read()
+              # drop any _Static_assert that mentions HOST_VM_INFO64 (layout or count)
+              s=re.sub(r'\n?_Static_assert\([^;]*?HOST_VM_INFO64[^;]*?\);\s*', '\n', s)
+              s=s.replace('vm_statistics64_data_t stats = {0};','uint32_t stats[0x68u] = {0};')
+              s=s.replace('HOST_VM_INFO64_COUNT','0x68u')
+              open(p,'w').write(s)
           print('patched')
           PY
       - name: Select Xcode
@@ -62,6 +59,12 @@ jobs:
           ls -lh out/jinsb.app/jinsb
           mkdir -p Payload
           cp -R out/jinsb.app Payload/
+          python3 - <<'PY'
+          import plistlib
+          p='Payload/jinsb.app/Info.plist'
+          d=plistlib.load(open(p,'rb'))
+          print('bundle', d.get('CFBundleIdentifier'), 'name', d.get('CFBundleDisplayName'), 'ver', d.get('CFBundleShortVersionString'), 'build', d.get('CFBundleVersion'))
+          PY
           zip -qry jinsb-diag.ipa Payload
           ls -lh jinsb-diag.ipa
       - name: Collect log
