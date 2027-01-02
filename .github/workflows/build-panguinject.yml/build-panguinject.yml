@@ -1,0 +1,71 @@
+name: Build PanguInject
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'panguinject.zip'
+      - '.github/workflows/build-panguinject.yml'
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-26-intel
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack project
+        run: |
+          set -e
+          python3 - <<'PY'
+          import zipfile
+          zipfile.ZipFile('panguinject.zip').extractall('.')
+          print('unpacked')
+          PY
+          ls panguinject | head
+      - name: Select Xcode
+        run: |
+          set -e
+          latest=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          echo "using $latest"
+          sudo xcode-select -s "$latest"
+          xcodebuild -version
+      - name: Build
+        run: |
+          set -uo pipefail
+          cd panguinject
+          python3 tools/make_source.py source --inline jinsb/default_source.json >/dev/null
+          set +e
+          xcodebuild -project jinsb.xcodeproj -target jinsb -configuration Debug -sdk iphoneos ARCHS=arm64e ONLY_ACTIVE_ARCH=NO CONFIGURATION_BUILD_DIR="$PWD/out" PRODUCT_BUNDLE_IDENTIFIER=com.example.panguinject CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > /tmp/build.log 2>&1
+          RC=$?
+          set -e
+          grep -nE "error:|fatal error:|BUILD FAILED|The following build commands failed" /tmp/build.log | head -80 || true
+          tail -20 /tmp/build.log || true
+          if [ $RC -ne 0 ]; then exit $RC; fi
+          ls -lh out/jinsb.app/jinsb
+          mkdir -p Payload && rm -rf Payload/*
+          cp -R out/jinsb.app Payload/
+          python3 - <<'PY'
+          import plistlib
+          p='Payload/jinsb.app/Info.plist'
+          d=plistlib.load(open(p,'rb'))
+          d['CFBundleDisplayName']='盘古注入'
+          d['CFBundleIdentifier']='com.example.panguinject'
+          d['CFBundleShortVersionString']='1.0'
+          d['CFBundleVersion']='1'
+          plistlib.dump(d, open(p,'wb'))
+          print('bundle', d.get('CFBundleIdentifier'), d.get('CFBundleDisplayName'))
+          PY
+          zip -qry PanguInject-v1.0.ipa Payload
+          ls -lh PanguInject-v1.0.ipa
+      - name: Collect log
+        if: always()
+        run: cp /tmp/build.log /tmp/diag.txt 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: diag
+          path: /tmp/diag.txt
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: ipa
+          path: panguinject/PanguInject-v1.0.ipa
